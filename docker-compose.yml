@@ -1,0 +1,65 @@
+services:
+  # ----------------------------------------------------------------------
+  # Banco de dados de DESENVOLVIMENTO (com volume persistente).
+  # ----------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: produtos_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: produtos_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d produtos_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------
+  # Banco de dados EXCLUSIVO DE TESTES (efêmero, SEM volume persistente).
+  # Mapeado para a porta 5433 do host. Usa tmpfs para descartar os dados.
+  # ----------------------------------------------------------------------
+  db_test:
+    image: postgres:16-alpine
+    container_name: produtos_db_test
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: produtos_test_db
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d produtos_test_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ----------------------------------------------------------------------
+  # API (FastAPI) - depende do banco de desenvolvimento estar saudável.
+  # ----------------------------------------------------------------------
+  api:
+    build: .
+    container_name: produtos_api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/produtos_db
+      ENVIRONMENT: development
+      LOG_LEVEL: INFO
+      # Em produção, defina como "false" e rode "alembic upgrade head".
+      AUTO_CREATE_TABLES: "true"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
